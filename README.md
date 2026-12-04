@@ -380,6 +380,23 @@ python monitor.py                       # View the monitor display (refreshing l
 
 The demo exercises scheduling, network recovery, failure handling, repair-required state, graceful stop, and unclean-shutdown recovery. No processes are spawned and no external state is modified.
 
+## Checking example and release reproducibility
+
+The repository includes an offline check that copies the tracked source into two clean synthetic directories, runs the documented examples, builds the sdist and wheel through the declared PEP 517 backend, installs the wheel into fresh virtual environments, runs `supervisor-demo`, and compares the results. It does not use credentials, accounts, marketplaces, network services, or private runtime data.
+
+On Linux or macOS, a controlled run uses an isolated Python environment and an exact build-backend version:
+
+```bash
+REPRO_ENV="${TMPDIR:-/tmp}/supervisor-public-repro-env"
+python3 -m venv "$REPRO_ENV"
+"$REPRO_ENV/bin/python" -m pip install setuptools==80.9.0
+"$REPRO_ENV/bin/python" scripts/check_reproducibility.py
+```
+
+Installing the pinned build backend is the setup step. The check itself is offline. It uses `git ls-files` to define the tracked input, so run it from a git checkout; an extracted sdist is not sufficient. It fixes `SOURCE_DATE_EPOCH=0`, `TZ=UTC`, `LC_ALL=C`, `PYTHONHASHSEED=0`, `PYTHONDONTWRITEBYTECODE=1`, and `PYTHONNOUSERSITE=1` for child commands, and both synthetic copies use the same Python interpreter and setuptools version. It prints a JSON report and exits nonzero if the two copies diverge.
+
+A `PASS` means the example output, installed entry point output, dependency metadata, ordered archive member metadata, file contents, and raw wheel checksum matched in those two controlled copies. With setuptools 80.9.0 the raw `.tar.gz` bytes still contain build-time gzip/tar timestamp and ownership metadata, so the check compares a canonical sdist digest rather than claiming byte-for-byte sdist reproducibility. This is a finite local check, not a whole-system reproducibility guarantee: exact bytes can still depend on the Python implementation/version, setuptools version, zlib version, operating system, architecture, filesystem modes, and line-ending behavior. Windows virtual environments use `Scripts\python.exe` instead of `bin/python`; Windows checkout and archive permission behavior was not part of the Linux verification.
+
 ## Running the tests
 
 ```bash
@@ -400,6 +417,10 @@ tests/
   test_engine.py    Engine state transitions and recovery
   test_monitor.py   Monitor safety invariants
   test_public_copy.py  Documentation quality checks
+  test_reproducibility.py  Canonical archive digest edge cases
+
+scripts/
+  check_reproducibility.py  Offline two-copy example/release reproducibility check
 
 docs/
   architecture.md   Detailed architecture documentation
