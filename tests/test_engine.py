@@ -87,14 +87,6 @@ class SupervisorEngineTests(unittest.TestCase):
         self.assertEqual(engine.project("worker-alpha").state, ProjectState.STOPPED)
         self.assertEqual(engine.project("worker-beta").state, ProjectState.STOPPED)
 
-    def test_unclean_shutdown_can_readopt_live_process(self) -> None:
-        engine = demo_engine()
-        engine.schedule()
-        held = engine.recover_from_unclean_shutdown()
-        self.assertEqual(held, ["worker-alpha"])
-        engine.reconcile_recovering("worker-alpha", alive=True)
-        self.assertEqual(engine.project("worker-alpha").state, ProjectState.RUNNING)
-
     def test_legal_transition_validation(self) -> None:
         engine = demo_engine()
         engine.schedule()

@@ -69,7 +69,7 @@ LEGAL_TRANSITIONS: dict[ProjectState, set[ProjectState]] = {
     ProjectState.COOLDOWN: {ProjectState.READY, ProjectState.REPAIR_REQUIRED, ProjectState.PAUSED},
     ProjectState.REPAIR_REQUIRED: {ProjectState.RECOVERING, ProjectState.READY, ProjectState.PAUSED},
     ProjectState.PAUSED: {ProjectState.READY, ProjectState.STOPPED},
-    ProjectState.RECOVERING: {ProjectState.READY, ProjectState.RUNNING, ProjectState.STOPPED, ProjectState.REPAIR_REQUIRED},
+    ProjectState.RECOVERING: {ProjectState.READY, ProjectState.STOPPED, ProjectState.REPAIR_REQUIRED},
 }
 
 

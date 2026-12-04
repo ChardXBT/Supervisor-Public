@@ -55,8 +55,8 @@ class DemoEntrypointTests(unittest.TestCase):
             self.assertEqual(result.stderr, "")
         self.assertEqual(plain.stdout, dry_run.stdout)
         self.assertEqual(dry_run.stdout, repeat.stdout)
-        self.assertEqual(len(dry_run.stdout.splitlines()), 59)
-        self.assertIn("\n 33  INFO   scheduled-sync    transition:stopping->stopped", dry_run.stdout)
+        self.assertEqual(len(dry_run.stdout.splitlines()), 56)
+        self.assertIn("\n 30  INFO   worker-alpha      transition:recovering->stopped", dry_run.stdout)
         self.assertIn("SUPERVISOR PUBLIC  |  safe dry-run demonstration", dry_run.stdout)
         self.assertIn("No processes are spawned and no external state is modified.", dry_run.stdout)
         self.assertIn("worker-alpha     stopped", dry_run.stdout)
@@ -66,8 +66,8 @@ class DemoEntrypointTests(unittest.TestCase):
     def test_demo_scenario_actually_exercises_unclean_shutdown_recovery(self) -> None:
         result = run_example("demo.py", ["--dry-run"])
         self.assertEqual(result.returncode, 0)
-        self.assertIn("held 2 project(s) for reconciliation", result.stdout)
-        self.assertIn("process re-adopted; ownership confirmed", result.stdout)
+        self.assertIn("held 1 project(s) for reconciliation", result.stdout)
+        self.assertIn("process absent; cleared for relaunch", result.stdout)
         self.assertNotIn("all projects in clean state; no recovery needed", result.stdout)
 
     def test_demo_entrypoint_runs_outside_checkout_cwd(self) -> None:

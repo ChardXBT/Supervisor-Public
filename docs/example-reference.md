@@ -77,7 +77,7 @@ The compatibility-preserving consolidation is:
 
 Before consolidation, `python monitor.py --help` entered the endless refresh loop, extra arguments were silently ignored, `python -m supervisor_public.monitor --once` produced no output, and POSIX refresh depended on the external `clear` command plus `TERM`. Afterwards, help and argument errors are handled by `argparse`, the module form renders the same frame as the compatibility shim, and POSIX refresh uses terminal control sequences without spawning a shell.
 
-The demo scenario was also corrected to exercise the unclean-shutdown path it advertised. Before, every project was already stopped when recovery ran, so the output contained `all projects in clean state; no recovery needed` while the result claimed recovery was verified. Afterwards, the two running sample projects enter `RECOVERING` and are re-adopted with `process re-adopted; ownership confirmed` before the network and lifecycle phases continue.
+The demo scenario was also corrected to exercise the unclean-shutdown path it advertised. Before, every project was already stopped when recovery ran, so the output contained `all projects in clean state; no recovery needed` while the result claimed recovery was verified. Afterwards, `worker-alpha` remains running through the other lifecycle phases, the final recovery pass holds it in `RECOVERING`, and reconciliation records `process absent; cleared for relaunch`.
 
 ## Before/after evidence
 
@@ -85,7 +85,7 @@ The byte hashes below were measured on Linux aarch64 with Python 3.12.3 and LF l
 
 | Evidence | Before consolidation at `64a33ebafe32c9126f80e23be9e14559dac45a06` | After consolidation |
 |----------|--------------------------------------------------------------------|---------------------|
-| Demo stdout | 56 lines, 30 events, SHA-256 `40742bda467f3bcd26be99c0ccff6787a481698990274aa32cbfd346fb50721d` | 59 lines, 33 events, SHA-256 `f3f0301b14621ddd714fd74c1718bc6ca95159a2eb6d60b69e976c4f2d893ff0`; now includes real reconciliation events |
+| Demo stdout | 56 lines, 30 events, SHA-256 `40742bda467f3bcd26be99c0ccff6787a481698990274aa32cbfd346fb50721d`; recovery check reported no recovery needed | 56 lines, 30 events, SHA-256 `d76757304d675e428f7b7a3f48e5868a655a8c42edbb6524a63a5462299c7b92`; includes real reconciliation events |
 | Monitor `--once` stdout | 20 lines, SHA-256 `71f28726ddb6d3f95fcd29a674680ce671acc8e2f3f09b56c397a61eec859680` | 20 lines, same SHA-256 `71f28726ddb6d3f95fcd29a674680ce671acc8e2f3f09b56c397a61eec859680` |
 | Monitor `--help` | Entered the refreshing loop and did not exit within 10 seconds | Exits 0 with usage text |
 | Monitor extra argument | Silently ignored when `--once` was present | Exits 2 with an argparse error |
