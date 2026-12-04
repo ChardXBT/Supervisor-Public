@@ -16,6 +16,8 @@ The checks below are finite examples. They establish the behavior of these entry
 
 The engine capacity is 3. The total sample weight is 5, so the exact-fit start of `worker-alpha` (1) plus `worker-beta` (2) exercises the capacity boundary and defers `scheduled-sync`. These names are synthetic fixtures, not accounts or private projects.
 
+The attempt-budget column is configuration data, not proof of enforcement. The lightweight public engine does not currently increment `attempts`, so the demonstration output remains `0/3`; do not treat that finite example as evidence of a working retry bound.
+
 The monitor sample is intentionally static display data. It reuses the same public project names to make the examples coherent, but it is not coupled to the state-machine scenario because its contract is a monitor-only frame rather than a lifecycle simulation.
 
 ## Startup entry points
@@ -83,7 +85,7 @@ The demo scenario was also corrected to exercise the unclean-shutdown path it ad
 
 ## Before/after evidence
 
-The byte hashes below were measured on Linux aarch64 with Python 3.12.3 and LF line endings. They are historical local evidence, not cross-platform byte requirements; the portable contract is repeated-output equality on one platform plus the structural checks above.
+The byte hashes below were measured on Linux aarch64 with Python 3.12.3 and LF line endings. They are historical local stdout fingerprints, not release-bundle checksums or cross-platform byte requirements; the portable contract is repeated-output equality on one platform plus the structural checks above.
 
 | Evidence | Before consolidation at `64a33ebafe32c9126f80e23be9e14559dac45a06` | After consolidation |
 |----------|--------------------------------------------------------------------|---------------------|
