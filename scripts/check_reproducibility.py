@@ -51,6 +51,11 @@ PASSTHROUGH_ENV = (
 )
 
 MINIMUM_SETUPTOOLS_MAJOR = 70
+EXAMPLE_COMMANDS = (
+    ("demo", "demo.py --dry-run (controlled Python)"),
+    ("monitor", "monitor.py --once (controlled Python)"),
+    ("installed_demo", "supervisor-demo (installed wheel)"),
+)
 SDIST_COMPARISON_SCOPE = (
     "ordered member names, types, modes, link targets, sizes, and content SHA-256; "
     "gzip/tar timestamps and ownership are excluded"
@@ -364,6 +369,24 @@ def summarize_bytes(payload: bytes) -> dict[str, Any]:
     }
 
 
+def compare_examples(first: dict[str, bytes], second: dict[str, bytes]) -> dict[str, Any]:
+    examples: dict[str, Any] = {}
+    labels: dict[str, str] = {}
+    for key, label in EXAMPLE_COMMANDS:
+        first_summary = summarize_bytes(first[key])
+        second_summary = summarize_bytes(second[key])
+        examples[label] = {
+            "copy_a": first_summary,
+            "copy_b": second_summary,
+            "match": first_summary == second_summary,
+        }
+        labels[key] = label
+    examples[labels["installed_demo"]]["matches_source_demo"] = (
+        first["installed_demo"] == first["demo"] and second["installed_demo"] == second["demo"]
+    )
+    return examples
+
+
 def analyze_copy(root: Path, copy: Path, tracked_count: int) -> dict[str, Any]:
     copied = copy_tracked_files(root, copy)
     if copied != tracked_count:
@@ -428,26 +451,12 @@ def make_report(root: Path) -> tuple[dict[str, Any], bool]:
 
     first = copies["a"]
     second = copies["copy-b"]
-    examples: dict[str, Any] = {}
-    for key, command in (
-        ("demo", "demo.py --dry-run (controlled Python)"),
-        ("monitor", "monitor.py --once (controlled Python)"),
-        ("installed_demo", "supervisor-demo (installed wheel)"),
-    ):
-        first_summary = summarize_bytes(first[key])
-        second_summary = summarize_bytes(second[key])
-        examples[command] = {
-            "copy_a": first_summary,
-            "copy_b": second_summary,
-            "match": first_summary == second_summary,
-        }
-    examples["supervisor-demo"]["matches_source_demo"] = (
-        first["installed_demo"] == first["demo"] and second["installed_demo"] == second["demo"]
-    )
+    examples = compare_examples(first, second)
 
     sdist_matches = artifact_matches(first["sdist"], second["sdist"], include_raw=False)
     wheel_matches = artifact_matches(first["wheel"], second["wheel"], include_raw=True)
-    example_passed = all(item["match"] for item in examples.values()) and examples["supervisor-demo"]["matches_source_demo"]
+    installed_label = dict(EXAMPLE_COMMANDS)["installed_demo"]
+    example_passed = all(item["match"] for item in examples.values()) and examples[installed_label]["matches_source_demo"]
     artifacts_passed = all(sdist_matches.values()) and all(wheel_matches.values())
     passed = example_passed and artifacts_passed
 

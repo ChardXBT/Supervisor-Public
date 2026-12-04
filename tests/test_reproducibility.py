@@ -137,6 +137,22 @@ class CanonicalZipDigestTests(unittest.TestCase):
             self.assertNotEqual(repro.canonical_zip_digest(first)[0], repro.canonical_zip_digest(reordered)[0])
 
 
+class ExampleComparisonTests(unittest.TestCase):
+    def test_installed_entrypoint_comparison_uses_matching_report_key(self) -> None:
+        first = {"demo": b"demo\n", "monitor": b"monitor\n", "installed_demo": b"demo\n"}
+        second = dict(first)
+        report = repro.compare_examples(first, second)
+        self.assertTrue(report["supervisor-demo (installed wheel)"]["match"])
+        self.assertTrue(report["supervisor-demo (installed wheel)"]["matches_source_demo"])
+
+    def test_reports_divergent_example_output(self) -> None:
+        first = {"demo": b"demo\n", "monitor": b"monitor\n", "installed_demo": b"demo\n"}
+        second = {"demo": b"changed\n", "monitor": b"monitor\n", "installed_demo": b"changed\n"}
+        report = repro.compare_examples(first, second)
+        self.assertFalse(report["demo.py --dry-run (controlled Python)"]["match"])
+        self.assertTrue(report["monitor.py --once (controlled Python)"]["match"])
+
+
 class MetadataSelectionTests(unittest.TestCase):
     def test_missing_or_duplicate_generated_metadata_fails_loudly(self) -> None:
         files = {
