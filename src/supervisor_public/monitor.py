@@ -8,6 +8,11 @@ the monitoring concept without any write access.
 
 from __future__ import annotations
 
+import argparse
+import os
+import sys
+import time
+
 
 WIDTH = 96
 
@@ -49,3 +54,36 @@ def render_monitor() -> str:
         "+" + "-" * (WIDTH - 2) + "+",
     ]
     return "\n".join(lines)
+
+
+def clear_screen() -> None:
+    """Clear the interactive terminal for the next monitor frame."""
+    if os.name == "nt":
+        os.system("cls")
+    else:
+        sys.stdout.write("\x1b[2J\x1b[H")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Supervisor Public: monitor-only display"
+    )
+    parser.add_argument(
+        "--once", action="store_true",
+        help="render one frame and exit",
+    )
+    args = parser.parse_args(argv)
+    if args.once:
+        print(render_monitor())
+        return
+    try:
+        while True:
+            clear_screen()
+            print(render_monitor())
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
