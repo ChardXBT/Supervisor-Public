@@ -430,9 +430,9 @@ def make_report(root: Path) -> tuple[dict[str, Any], bool]:
     second = copies["copy-b"]
     examples: dict[str, Any] = {}
     for key, command in (
-        ("demo", "python demo.py --dry-run"),
-        ("monitor", "python monitor.py --once"),
-        ("installed_demo", "supervisor-demo"),
+        ("demo", "demo.py --dry-run (controlled Python)"),
+        ("monitor", "monitor.py --once (controlled Python)"),
+        ("installed_demo", "supervisor-demo (installed wheel)"),
     ):
         first_summary = summarize_bytes(first[key])
         second_summary = summarize_bytes(second[key])
