@@ -18,20 +18,25 @@ def render_demo() -> str:
     first = engine.schedule()
     second = engine.schedule()
 
-    # Phase 2: Network disruption and recovery
+    # Phase 2: Unclean-shutdown detection and process re-adoption
+    held = engine.recover_from_unclean_shutdown()
+    for name in held:
+        engine.reconcile_recovering(name, alive=True)
+
+    # Phase 3: Network disruption and recovery
     engine.disconnect()
     engine.recover_network()
 
-    # Phase 3: Resume and complete worker-alpha
+    # Phase 4: Resume and complete worker-alpha
     engine.schedule()
     engine.complete("worker-alpha")
 
-    # Phase 4: Failure and cooldown for worker-beta
+    # Phase 5: Failure and cooldown for worker-beta
     engine.schedule()
     engine.fail("worker-beta", repair_required=False)
     engine.release_cooldown("worker-beta")
 
-    # Phase 5: Complete worker-beta, then schedule and fail scheduled-sync
+    # Phase 6: Complete worker-beta, then schedule and fail scheduled-sync
     engine.schedule()
     engine.complete("worker-beta")
 
@@ -39,16 +44,10 @@ def render_demo() -> str:
     engine.fail("scheduled-sync", repair_required=True)
     engine.acknowledge_repair("scheduled-sync")
 
-    # Phase 6: Graceful stop
+    # Phase 7: Graceful stop
     engine.schedule()
     engine.request_stop("scheduled-sync")
     engine.confirm_stop("scheduled-sync")
-
-    # Phase 7: Recovery from unclean shutdown
-    engine.schedule()
-    held = engine.recover_from_unclean_shutdown()
-    for name in held:
-        engine.reconcile_recovering(name, alive=False)
 
     lines = [
         "SUPERVISOR PUBLIC  |  safe dry-run demonstration",
