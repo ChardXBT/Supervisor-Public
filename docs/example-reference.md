@@ -38,13 +38,15 @@ PYTHONPATH=src python3 -m supervisor_public.cli --dry-run
 PYTHONPATH=src python3 -m supervisor_public.monitor --once
 ```
 
+Run those module commands from the repository root; the environment-variable prefix is POSIX shell syntax. Use the source-tree wrappers for a shell-neutral checkout example.
+
 `supervisor-demo` is available only after installing the package, for example in a virtual environment with `python -m pip install .`. The source-tree wrappers remain supported so the examples can be run without installing the package.
 
 ## Verification checklist
 
 For a local reference run, verify all of the following:
 
-- [ ] `python demo.py --dry-run` exits 0 and contains the safe dry-run banner, the unclean-shutdown reconciliation events, the final state table, and the no-external-actions result line.
+- [ ] `python demo.py --dry-run` exits 0 and contains the safe dry-run banner, a capacity-exceeded scheduling decision, the unclean-shutdown reconciliation events, the final state table, and the no-external-actions result line.
 - [ ] A repeated demo run is byte-identical to the first run.
 - [ ] `python demo.py` and `python demo.py --dry-run` are byte-identical.
 - [ ] `supervisor-demo --dry-run` is byte-identical to the source-tree demo output in the same installed revision.
@@ -59,7 +61,7 @@ For a local reference run, verify all of the following:
 
 - The production implementation described in the architecture documents runs on Windows, but this public model is ordinary Python and does not use ConPTY, Windows process inspection, live accounts, or marketplace integrations.
 - On POSIX platforms the refreshing monitor writes terminal control sequences directly and does not require the external `clear` command or a `TERM` setting. On Windows it uses `cls` for the interactive refresh.
-- `scripts/capture_monitor.ps1` is a Windows PowerShell capture utility for the interactive monitor image. It is not required by `--once` and is not expected to run on Linux.
+- `scripts/capture_monitor.ps1` is a Windows PowerShell capture utility for the interactive monitor image. It is not required by `--once` and is not expected to run on Linux. The checked-in PNG is generated capture output rather than authoritative reference output; regenerate it on Windows before relying on it visually.
 - Terminal rendering of the continuous loop is inherently terminal-dependent. The single-frame `--once` output is the stable reference used by automated checks.
 - Package installation and build-backend availability are environment-dependent. Release-bundle reproducibility, dependency metadata comparison, clean-directory builds, and checksum comparison are a separate release-bundle verification boundary and are intentionally outside this example checklist.
 
@@ -85,10 +87,10 @@ The byte hashes below were measured on Linux aarch64 with Python 3.12.3 and LF l
 
 | Evidence | Before consolidation at `64a33ebafe32c9126f80e23be9e14559dac45a06` | After consolidation |
 |----------|--------------------------------------------------------------------|---------------------|
-| Demo stdout | 56 lines, 30 events, SHA-256 `40742bda467f3bcd26be99c0ccff6787a481698990274aa32cbfd346fb50721d`; recovery check reported no recovery needed | 56 lines, 30 events, SHA-256 `d76757304d675e428f7b7a3f48e5868a655a8c42edbb6524a63a5462299c7b92`; includes real reconciliation events |
+| Demo stdout | 56 lines, 30 events, SHA-256 `40742bda467f3bcd26be99c0ccff6787a481698990274aa32cbfd346fb50721d`; recovery check reported no recovery needed | 58 lines, 32 events, SHA-256 `ac5e4c4d0bf7cf2c3de78caae66a00230b7a82704660efe72706eb8e752279a7`; includes capacity and real reconciliation events |
 | Monitor `--once` stdout | 20 lines, SHA-256 `71f28726ddb6d3f95fcd29a674680ce671acc8e2f3f09b56c397a61eec859680` | 20 lines, same SHA-256 `71f28726ddb6d3f95fcd29a674680ce671acc8e2f3f09b56c397a61eec859680` |
 | Monitor `--help` | Entered the refreshing loop and did not exit within 10 seconds | Exits 0 with usage text |
 | Monitor extra argument | Silently ignored when `--once` was present | Exits 2 with an argparse error |
 | POSIX monitor refresh | Spawned the external `clear` command and required `TERM` | Writes terminal control sequences directly; no shell or `TERM` requirement |
 
-Preserved behaviors are the source-tree commands, installed demo command, `--dry-run`, `--once`, monitor frame bytes, project sample names, priority/weight/cooldown values, capacity boundary, final demo states, and the monitor-only safety wording. The intentional behavior changes are limited to the incorrect demo recovery narrative, correct `--help`/argument handling, module execution support, and the POSIX screen-clear mechanism.
+Preserved behaviors are the source-tree commands, installed demo command, `--dry-run`, `--once`, monitor frame bytes, project sample names, priority/weight/cooldown values, capacity boundary, final demo states, and the monitor-only safety wording. The intentional behavior changes are limited to the incorrect demo recovery narrative, visible capacity-limit evidence in the demo event log, correct `--help`/argument handling, module execution support, and the POSIX screen-clear mechanism.

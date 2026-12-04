@@ -17,6 +17,7 @@ def render_demo() -> str:
     # Phase 1: Normal scheduling
     first = engine.schedule()
     second = engine.schedule()
+    engine.schedule()
 
     # Phase 2: Network disruption and recovery
     engine.disconnect()

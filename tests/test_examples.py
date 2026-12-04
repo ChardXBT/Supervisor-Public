@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -55,8 +56,9 @@ class DemoEntrypointTests(unittest.TestCase):
             self.assertEqual(result.stderr, "")
         self.assertEqual(plain.stdout, dry_run.stdout)
         self.assertEqual(dry_run.stdout, repeat.stdout)
-        self.assertEqual(len(dry_run.stdout.splitlines()), 56)
-        self.assertIn("\n 30  INFO   worker-alpha      transition:recovering->stopped", dry_run.stdout)
+        self.assertEqual(len(dry_run.stdout.splitlines()), 58)
+        self.assertIn("capacity exceeded: running_weight=3 project_weight=2 capacity=3", dry_run.stdout)
+        self.assertIn("\n 32  INFO   worker-alpha      transition:recovering->stopped", dry_run.stdout)
         self.assertIn("SUPERVISOR PUBLIC  |  safe dry-run demonstration", dry_run.stdout)
         self.assertIn("No processes are spawned and no external state is modified.", dry_run.stdout)
         self.assertIn("worker-alpha     stopped", dry_run.stdout)
@@ -76,6 +78,19 @@ class DemoEntrypointTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stderr, "")
         self.assertIn("SUPERVISOR PUBLIC", result.stdout)
+
+    def test_wrapper_imports_have_no_example_side_effects(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-c", "import demo; import monitor"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, "")
 
     def test_demo_module_entrypoint_matches_source_wrapper(self) -> None:
         wrapper = run_example("demo.py", ["--dry-run"])
@@ -107,6 +122,13 @@ class MonitorEntrypointTests(unittest.TestCase):
             self.assertEqual(result.stderr, "")
         self.assertEqual(first.stdout, repeat.stdout)
         self.assertEqual(first.stdout, render_monitor() + "\n")
+
+    def test_monitor_entrypoint_runs_outside_checkout_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = run_example("monitor.py", ["--once"], cwd=temp_dir)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stdout, render_monitor() + "\n")
 
     def test_monitor_help_exits_instead_of_starting_refresh_loop(self) -> None:
         try:
@@ -199,6 +221,18 @@ class ExampleConfigurationTests(unittest.TestCase):
         self.assertLessEqual(max(project.weight for project in projects.values()), engine.capacity)
         self.assertGreater(sum(project.weight for project in projects.values()), engine.capacity)
         self.assertTrue(all(project.max_attempts == 3 for project in projects.values()))
+
+        monitor_frame = render_monitor()
+        for name in projects:
+            with self.subTest(project=name):
+                self.assertIn(name, monitor_frame)
+
+    def test_installed_demo_entry_point_is_declared(self) -> None:
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(
+            pyproject["project"]["scripts"]["supervisor-demo"],
+            "supervisor_public.cli:main",
+        )
 
     def test_reference_checklist_documents_entry_points_caveats_and_consolidation(self) -> None:
         checklist = (ROOT / "docs" / "example-reference.md").read_text(encoding="utf-8")
