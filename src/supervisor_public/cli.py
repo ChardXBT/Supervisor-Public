@@ -17,17 +17,17 @@ def render_demo() -> str:
     # Phase 1: Normal scheduling
     first = engine.schedule()
     second = engine.schedule()
+    engine.schedule()
 
     # Phase 2: Network disruption and recovery
     engine.disconnect()
     engine.recover_network()
 
-    # Phase 3: Resume and complete worker-alpha
+    # Phase 3: Resume worker-alpha and worker-beta
     engine.schedule()
-    engine.complete("worker-alpha")
+    engine.schedule()
 
     # Phase 4: Failure and cooldown for worker-beta
-    engine.schedule()
     engine.fail("worker-beta", repair_required=False)
     engine.release_cooldown("worker-beta")
 
@@ -45,7 +45,6 @@ def render_demo() -> str:
     engine.confirm_stop("scheduled-sync")
 
     # Phase 7: Recovery from unclean shutdown
-    engine.schedule()
     held = engine.recover_from_unclean_shutdown()
     for name in held:
         engine.reconcile_recovering(name, alive=False)

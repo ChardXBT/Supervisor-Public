@@ -373,12 +373,15 @@ This prevents the system from blindly relaunching a process that may still be ru
 
 ```bash
 python demo.py                          # Run the demonstration scenario
+python demo.py --dry-run                # Same safe run, explicitly marked
 supervisor-demo                         # Or with the installed entry point
 python monitor.py --once                # View the monitor display (single frame)
 python monitor.py                       # View the monitor display (refreshing loop)
 ```
 
-The demo exercises scheduling, network recovery, failure handling, repair-required state, graceful stop, and unclean-shutdown recovery. No processes are spawned and no external state is modified.
+Use `python3` instead of `python` on platforms where the `python` command is not installed. Use the monitor's `--once` form in automation; the bare monitor command is an interactive refreshing loop. See [the public example reference checklist](docs/example-reference.md) for the offline verification contract, sample configuration, platform caveats, and compatibility-shim consolidation notes.
+
+The demo exercises scheduling, unclean-shutdown recovery, network recovery, failure handling, repair-required state, and graceful stop. No processes are spawned and no external state is modified.
 
 ## Running the tests
 
@@ -398,11 +401,13 @@ src/supervisor_public/
 
 tests/
   test_engine.py    Engine state transitions and recovery
+  test_examples.py  Published example entry-point checks
   test_monitor.py   Monitor safety invariants
   test_public_copy.py  Documentation quality checks
 
 docs/
   architecture.md   Detailed architecture documentation
+  example-reference.md  Offline example verification checklist
 ```
 
 ## Public vs private
