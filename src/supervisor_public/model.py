@@ -69,7 +69,7 @@ LEGAL_TRANSITIONS: dict[ProjectState, set[ProjectState]] = {
     ProjectState.COOLDOWN: {ProjectState.READY, ProjectState.REPAIR_REQUIRED, ProjectState.PAUSED},
     ProjectState.REPAIR_REQUIRED: {ProjectState.RECOVERING, ProjectState.READY, ProjectState.PAUSED},
     ProjectState.PAUSED: {ProjectState.READY, ProjectState.STOPPED},
-    ProjectState.RECOVERING: {ProjectState.READY, ProjectState.STOPPED, ProjectState.REPAIR_REQUIRED},
+    ProjectState.RECOVERING: {ProjectState.READY, ProjectState.STOPPED, ProjectState.REPAIR_REQUIRED, ProjectState.RUNNING},
 }
 
 
@@ -106,6 +106,7 @@ class Project:
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.state = ProjectState(self.state)
         if self.priority <= 0:
             raise ValueError(f"priority must be positive, got {self.priority}")
         if self.weight <= 0:
