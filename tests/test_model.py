@@ -9,10 +9,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from supervisor_public.engine import SupervisorEngine  # noqa: E402
 from supervisor_public.model import (  # noqa: E402
     LEGAL_RUN_MODE_TRANSITIONS,
     LEGAL_TRANSITIONS,
     Event,
+    HoldCause,
     PauseCause,
     Project,
     ProjectState,
@@ -34,6 +36,7 @@ class ProjectStateTests(unittest.TestCase):
                 "REPAIR_REQUIRED": "repair_required",
                 "PAUSED": "paused",
                 "RECOVERING": "recovering",
+                "HELD": "held",
             },
         )
         values = [member.value for member in ProjectState]
@@ -95,6 +98,28 @@ class PauseCauseTests(unittest.TestCase):
                     PauseCause(value)
 
 
+class HoldCauseTests(unittest.TestCase):
+    def test_closed_vocabulary_and_canonical_round_trip(self) -> None:
+        self.assertEqual(
+            {member.name: member.value for member in HoldCause},
+            {
+                "FLEET_OWNERSHIP": "fleet_ownership",
+                "DEPLOYMENT_BOUNDARY": "deployment_boundary",
+            },
+        )
+        self.assertEqual(len(HoldCause.__members__), len(HoldCause))
+        for member in HoldCause:
+            with self.subTest(member=member):
+                self.assertIs(HoldCause[member.name], member)
+                self.assertIs(HoldCause(member.value), member)
+                self.assertIsInstance(member, str)
+
+    def test_invalid_holds_are_rejected(self) -> None:
+        for value in ("", None, "DEPLOYMENT_BOUNDARY", "déploiement"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                HoldCause(value)
+
+
 class RunModeTests(unittest.TestCase):
     def test_values_form_the_closed_run_mode_vocabulary(self) -> None:
         self.assertEqual(
@@ -132,6 +157,7 @@ class ProjectTransitionTableTests(unittest.TestCase):
             LEGAL_TRANSITIONS,
             {
                 ProjectState.READY: {
+                    ProjectState.HELD,
                     ProjectState.STARTING,
                     ProjectState.PAUSED,
                     ProjectState.REPAIR_REQUIRED,
@@ -152,24 +178,29 @@ class ProjectTransitionTableTests(unittest.TestCase):
                     ProjectState.RECOVERING,
                 },
                 ProjectState.STOPPING: {
+                    ProjectState.HELD,
                     ProjectState.STOPPED,
                     ProjectState.RECOVERING,
                 },
                 ProjectState.STOPPED: {
+                    ProjectState.HELD,
                     ProjectState.RECOVERING,
                     ProjectState.READY,
                 },
                 ProjectState.COOLDOWN: {
+                    ProjectState.HELD,
                     ProjectState.READY,
                     ProjectState.REPAIR_REQUIRED,
                     ProjectState.PAUSED,
                 },
                 ProjectState.REPAIR_REQUIRED: {
+                    ProjectState.HELD,
                     ProjectState.RECOVERING,
                     ProjectState.READY,
                     ProjectState.PAUSED,
                 },
                 ProjectState.PAUSED: {
+                    ProjectState.STOPPING,
                     ProjectState.READY,
                     ProjectState.STOPPED,
                 },
@@ -179,6 +210,7 @@ class ProjectTransitionTableTests(unittest.TestCase):
                     ProjectState.REPAIR_REQUIRED,
                     ProjectState.RUNNING,
                 },
+                ProjectState.HELD: {ProjectState.READY},
             },
         )
 
@@ -397,6 +429,35 @@ class ProjectTests(unittest.TestCase):
             with self.subTest(state=state):
                 with self.assertRaises(ValueError):
                     Project("worker", priority=1, weight=1, state=state)
+
+    def test_held_state_requires_cause_even_when_constructed_from_text(self) -> None:
+        for state in (ProjectState.HELD, "held"):
+            with self.subTest(state=state), self.assertRaisesRegex(ValueError, "hold cause"):
+                Project("worker", priority=1, weight=1, state=state)
+
+    def test_hold_causes_normalize_for_held_and_pending_stop(self) -> None:
+        for state in (ProjectState.HELD, ProjectState.STOPPING):
+            with self.subTest(state=state):
+                project = Project(
+                    "worker", priority=1, weight=1, state=state.value,
+                    held_by=["fleet_ownership", HoldCause.FLEET_OWNERSHIP,
+                             "deployment_boundary"],
+                )
+                self.assertIs(project.state, state)
+                self.assertEqual(
+                    project.held_by, {HoldCause.FLEET_OWNERSHIP, HoldCause.DEPLOYMENT_BOUNDARY}
+                )
+                self.assertTrue(all(isinstance(cause, HoldCause) for cause in project.held_by))
+        with self.assertRaisesRegex(ValueError, "neither HELD nor stopping"):
+            Project("worker", priority=1, weight=1, state="ready", held_by=["fleet_ownership"])
+
+    def test_raw_running_state_enters_recovery_before_scheduling(self) -> None:
+        project = Project("worker", priority=1, weight=1, state="running")
+        engine = SupervisorEngine(projects=[project])
+        self.assertEqual(engine.recover_from_unclean_shutdown(), ["worker"])
+        self.assertIs(project.state, ProjectState.RECOVERING)
+        engine.reconcile_recovering("worker", alive=True)
+        self.assertIs(project.state, ProjectState.RUNNING)
 
     def test_missing_required_fields_are_rejected(self) -> None:
         with self.assertRaises(TypeError):

@@ -1,11 +1,12 @@
 """Supervisor engine: a lightweight state machine demonstrating the
 architectural decisions a production automation supervisor makes.
 
-The real Supervisor owns ~10,000 lines of process management, PID-reuse-safe
-identity checks, multi-phase stop transactions, unclean-session recovery,
-and marketplace compatibility enforcement.  This public representation
-models the same decision categories without any operating-system process
-control, network calls, or file I/O.
+The production Supervisor is well over 100,000 lines of process management,
+PID-reuse-safe identity checks, multi-phase stop transactions, unclean-session
+recovery, companion-compatibility enforcement, work-liveness monitoring and
+multi-host ownership enforcement.  This public representation models the same
+decision categories without any operating-system process control, network
+calls, or file I/O.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from dataclasses import dataclass, field
 
 from .model import (
     Event,
+    HoldCause,
     LEGAL_RUN_MODE_TRANSITIONS,
     LEGAL_TRANSITIONS,
     PauseCause,
@@ -70,10 +72,16 @@ class SupervisorEngine:
             raise ValueError(
                 f"cannot pause {project.name} without a recorded pause cause"
             )
+        if new_state is ProjectState.HELD and not project.held_by:
+            raise ValueError(
+                f"cannot hold {project.name} without a recorded hold cause"
+            )
         old_state = project.state
         project.state = new_state
         if new_state is not ProjectState.PAUSED:
             project.paused_by.clear()
+        if new_state not in (ProjectState.HELD, ProjectState.STOPPING):
+            project.held_by.clear()
         project.last_reason = reason
         self._record(
             "INFO" if new_state in (ProjectState.RUNNING, ProjectState.READY, ProjectState.STOPPED) else "WARN",
@@ -187,6 +195,7 @@ class SupervisorEngine:
         project = self.project(name)
         if project.state is not ProjectState.RUNNING:
             raise ValueError(f"{name} is not running (state={project.state.value})")
+        project.attempts = 0
         self._transition(project, ProjectState.STOPPED, "completion proof and clean exit verified")
 
     def fail(self, name: str, *, repair_required: bool = False) -> None:
@@ -196,10 +205,17 @@ class SupervisorEngine:
         from repair-required failures (latched until explicit operator action
         or verified fix evidence).  This distinction prevents retry storms
         on durable problems.
+
+        Each temporary failure spends one attempt from the project's budget.
+        A verified completion or an operator repair refills it; once it is
+        empty the scheduler latches the project as repair-required instead
+        of starting it again.
         """
         project = self.project(name)
         if project.state is not ProjectState.RUNNING:
             raise ValueError(f"{name} is not running (state={project.state.value})")
+        if not repair_required:
+            project.attempts = min(project.attempts + 1, project.max_attempts)
         if repair_required:
             self._transition(
                 project, ProjectState.REPAIR_REQUIRED,
@@ -229,7 +245,96 @@ class SupervisorEngine:
         if project.state is not ProjectState.REPAIR_REQUIRED:
             raise ValueError(f"{name} is not in repair_required state")
         project.attempts = 0
+        project.consecutive_unexpected_exits = 0
         self._transition(project, ProjectState.READY, "repair acknowledged; reset attempt budget")
+
+    def unexpected_exit(self, name: str, *, ran_for_seconds: float) -> float:
+        """A running project exited without being asked to.  Returns the wait.
+
+        The production Supervisor climbs a per-project ladder of short waits
+        so a one-off crash recovers in seconds while a crash loop slows to
+        one retry per cooldown.  The streak starts over only after a run
+        that proved itself stable (production also requires the previous
+        exit to be old, so a child that keeps dying after medium runs keeps
+        climbing).  This public version models the ladder and the reset.
+        """
+        project = self.project(name)
+        if project.state is not ProjectState.RUNNING:
+            raise ValueError(f"{name} is not running (state={project.state.value})")
+        if ran_for_seconds >= project.stable_run_seconds:
+            project.consecutive_unexpected_exits = 0
+        project.consecutive_unexpected_exits += 1
+        rung = project.consecutive_unexpected_exits
+        ladder = project.retry_ladder_seconds
+        wait = ladder[rung - 1] if rung <= len(ladder) else project.cooldown_seconds
+        self._transition(
+            project, ProjectState.COOLDOWN,
+            f"unexpected exit #{rung} after {ran_for_seconds:g}s; retry in {wait:g}s",
+        )
+        return wait
+
+    def report_stall(
+        self,
+        name: str,
+        *,
+        boundary_checks: tuple[bool, ...],
+        restart_enabled: bool = True,
+    ) -> str:
+        """A running project is alive but its progress signal went stale.
+
+        Process liveness is not work liveness: a child can stay up while
+        doing nothing.  The production Supervisor restarts such a child
+        only when its own ledger proves no irreversible operation is in
+        flight, read twice some seconds apart and once more at the action
+        boundary.  Anything less raises attention and leaves it running.
+
+        Returns ``"attention"``, ``"deferred"`` or ``"restarting"``.
+        """
+        project = self.project(name)
+        if project.state is not ProjectState.RUNNING:
+            raise ValueError(f"{name} is not running (state={project.state.value})")
+        if not restart_enabled:
+            self._record("WARN", name, "attention", "work stalled; restart policy off, owner must act")
+            return "attention"
+        if len(boundary_checks) < 2 or not all(boundary_checks):
+            self._record("WARN", name, "defer", "work stalled; in-flight boundary not proven clear twice")
+            return "deferred"
+        self._transition(project, ProjectState.STOPPING, "work stalled; graceful restart with clear boundary")
+        return "restarting"
+
+    # -- holds (fleet ownership, deployment boundary) -------------------------
+
+    def apply_hold(self, name: str, cause: HoldCause) -> None:
+        """Refuse new starts for a project on this host.
+
+        A running or parked project is not killed: it receives the same
+        verified graceful stop as an operator stop, and lands in HELD only
+        once its exit is proven.  Already-stopped projects move straight to
+        HELD.  Multiple causes stack.
+        """
+        project = self.project(name)
+        cause = HoldCause(cause)
+        if project.state is ProjectState.RECOVERING:
+            raise ValueError(f"{name} is recovering; resolve ownership before applying a hold")
+        project.held_by.add(cause)
+        if project.state is ProjectState.HELD:
+            self._record("INFO", name, "hold", f"{cause.value} hold stacked on existing hold")
+        elif project.state in (ProjectState.RUNNING, ProjectState.STARTING, ProjectState.PAUSED):
+            self._transition(project, ProjectState.STOPPING, f"{cause.value} hold; verified stop requested")
+        elif project.state is ProjectState.STOPPING:
+            self._record("INFO", name, "hold", f"{cause.value} hold will apply after verified exit")
+        else:
+            self._transition(project, ProjectState.HELD, f"{cause.value} hold; starts refused on this host")
+
+    def release_hold(self, name: str, cause: HoldCause) -> None:
+        """Clear one hold cause; the project is eligible once none remain."""
+        project = self.project(name)
+        cause = HoldCause(cause)
+        if cause not in project.held_by:
+            raise ValueError(f"{name} has no {cause.value} hold")
+        project.held_by.discard(cause)
+        if project.state is ProjectState.HELD and not project.held_by:
+            self._transition(project, ProjectState.READY, f"{cause.value} hold released; eligible again")
 
     # -- stop / shutdown -----------------------------------------------------
 
@@ -259,7 +364,11 @@ class SupervisorEngine:
         project = self.project(name)
         if project.state is not ProjectState.STOPPING:
             raise ValueError(f"{name} is not stopping (state={project.state.value})")
-        self._transition(project, ProjectState.STOPPED, "stop verified; process exit confirmed")
+        if project.held_by:
+            causes = ",".join(sorted(c.value for c in project.held_by))
+            self._transition(project, ProjectState.HELD, f"stop verified; held ({causes})")
+        else:
+            self._transition(project, ProjectState.STOPPED, "stop verified; process exit confirmed")
 
     # -- network / health ----------------------------------------------------
 
@@ -383,7 +492,8 @@ def demo_engine() -> SupervisorEngine:
     """
     return SupervisorEngine(
         projects=[
-            Project("worker-alpha", priority=100, weight=1, cooldown_seconds=10),
+            Project("worker-alpha", priority=100, weight=1, cooldown_seconds=600,
+                    retry_ladder_seconds=(30, 60, 120, 300)),
             Project("worker-beta", priority=30, weight=2, cooldown_seconds=30),
             Project("scheduled-sync", priority=20, weight=2, cooldown_seconds=60),
         ]
