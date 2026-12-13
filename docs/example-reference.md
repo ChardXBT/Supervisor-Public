@@ -10,13 +10,13 @@ The checks below are finite examples. They establish the behavior of these entry
 
 | Project | Priority | Weight | Cooldown | Attempt budget |
 |---------|---------:|-------:|---------:|---------------:|
-| `worker-alpha` | 100 | 1 | 10 seconds | 3 |
+| `worker-alpha` | 100 | 1 | 600 seconds | 3 |
 | `worker-beta` | 30 | 2 | 30 seconds | 3 |
 | `scheduled-sync` | 20 | 2 | 60 seconds | 3 |
 
 The engine capacity is 3. The total sample weight is 5, so the exact-fit start of `worker-alpha` (1) plus `worker-beta` (2) exercises the capacity boundary and defers `scheduled-sync`. These names are synthetic fixtures, not accounts or private projects.
 
-The attempt-budget column is configuration data, not proof of enforcement. The lightweight public engine does not currently increment `attempts`, so the demonstration output remains `0/3`; do not treat that finite example as evidence of a working retry bound.
+The attempt-budget column is fixture configuration. The current demo records two unexpected exits and their retry-ladder delays; a separate engine test verifies the capacity rejection. This is not evidence about a live scheduler.
 
 The monitor sample is intentionally static display data. It reuses the same public project names to make the examples coherent, but it is not coupled to the state-machine scenario because its contract is a monitor-only frame rather than a lifecycle simulation.
 
@@ -27,7 +27,7 @@ The monitor sample is intentionally static display data. It reuses the same publ
 | `python demo.py` | Exit 0, empty stderr, deterministic demonstration output. |
 | `python demo.py --dry-run` | Same bytes as `python demo.py`; the flag is retained for explicitness because every run is a dry run. |
 | `supervisor-demo --dry-run` | Same bytes as `python demo.py --dry-run` when the package is installed. |
-| `python monitor.py --once` | Exit 0, empty stderr, one deterministic 20-line frame; every line is 96 characters wide. |
+| `python monitor.py --once` | Exit 0, empty stderr, one deterministic 26-line frame; every line is 96 characters wide. |
 | `python monitor.py` | Refreshing interactive monitor until Ctrl+C. Do not use this form in automation. |
 | `python -m unittest discover -s tests -v` | Run the offline unit and entry-point checks. |
 
@@ -48,7 +48,7 @@ Run those module commands from the repository root; the environment-variable pre
 
 For a local reference run, verify all of the following:
 
-- [ ] `python demo.py --dry-run` exits 0 and contains the safe dry-run banner, a capacity-exceeded scheduling decision, the unclean-shutdown reconciliation events, the final state table, and the no-external-actions result line.
+- [ ] `python demo.py --dry-run` exits 0 and contains the safe dry-run banner, retry-ladder and unclean-shutdown reconciliation events, the final state table, and the no-external-actions result line. The synthetic capacity test checks the exact halt on a third start after the first two fit.
 - [ ] A repeated demo run is byte-identical to the first run.
 - [ ] `python demo.py` and `python demo.py --dry-run` are byte-identical.
 - [ ] `supervisor-demo --dry-run` is byte-identical to the source-tree demo output in the same installed revision.
@@ -81,18 +81,10 @@ The compatibility-preserving consolidation is:
 
 Before consolidation, `python monitor.py --help` entered the endless refresh loop, extra arguments were silently ignored, `python -m supervisor_public.monitor --once` produced no output, and POSIX refresh depended on the external `clear` command plus `TERM`. Afterwards, help and argument errors are handled by `argparse`, the module form renders the same frame as the compatibility shim, and POSIX refresh uses terminal control sequences without spawning a shell.
 
-The demo scenario was also corrected to exercise the unclean-shutdown path it advertised. Before, every project was already stopped when recovery ran, so the output contained `all projects in clean state; no recovery needed` while the result claimed recovery was verified. Afterwards, `worker-alpha` remains running through the other lifecycle phases, the final recovery pass holds it in `RECOVERING`, and reconciliation records `process absent; cleared for relaunch`.
+The main branch already exercises unclean shutdown: it starts the synthetic `scheduled-sync` project, places it into recovery, and records `process absent; cleared for relaunch`. This change preserves the current demo logic and verifies that behavior rather than replacing it with the older draft scenario.
 
 ## Before/after evidence
 
-The byte hashes below were measured on Linux aarch64 with Python 3.12.3 and LF line endings. They are historical local stdout fingerprints, not release-bundle checksums or cross-platform byte requirements; the portable contract is repeated-output equality on one platform plus the structural checks above.
+On Linux with Python 3.13.5, the current baseline (`94c977f3776cae0efbe99bdf7ce341b1c1d7feb7`) and the consolidated example both produced the same 90-line demo and 26-line monitor frame. The demo stdout SHA-256 was `5fc562afb0a1f67371fd391b3415381413084088138a58afcd7c027601bc5850`; the monitor stdout SHA-256 was `32e9bcf1641a682ff39e5538a57d15502aadcc600d91529a7ebeeeaa58f4fe2f`. These are local LF-output fingerprints, not cross-platform guarantees.
 
-| Evidence | Before consolidation at `64a33ebafe32c9126f80e23be9e14559dac45a06` | After consolidation |
-|----------|--------------------------------------------------------------------|---------------------|
-| Demo stdout | 56 lines, 30 events, SHA-256 `40742bda467f3bcd26be99c0ccff6787a481698990274aa32cbfd346fb50721d`; recovery check reported no recovery needed | 58 lines, 32 events, SHA-256 `ac5e4c4d0bf7cf2c3de78caae66a00230b7a82704660efe72706eb8e752279a7`; includes capacity and real reconciliation events |
-| Monitor `--once` stdout | 20 lines, SHA-256 `71f28726ddb6d3f95fcd29a674680ce671acc8e2f3f09b56c397a61eec859680` | 20 lines, same SHA-256 `71f28726ddb6d3f95fcd29a674680ce671acc8e2f3f09b56c397a61eec859680` |
-| Monitor `--help` | Entered the refreshing loop and did not exit within 10 seconds | Exits 0 with usage text |
-| Monitor extra argument | Silently ignored when `--once` was present | Exits 2 with an argparse error |
-| POSIX monitor refresh | Spawned the external `clear` command and required `TERM` | Writes terminal control sequences directly; no shell or `TERM` requirement |
-
-Preserved behaviors are the source-tree commands, installed demo command, `--dry-run`, `--once`, monitor frame bytes, project sample names, priority/weight/cooldown values, capacity boundary, final demo states, and the monitor-only safety wording. The intentional behavior changes are limited to the incorrect demo recovery narrative, visible capacity-limit evidence in the demo event log, correct `--help`/argument handling, module execution support, and the POSIX screen-clear mechanism.
+Unlike the baseline wrapper, the consolidated monitor exits immediately for `--help`, reports unknown options with exit 2, and gives the same single frame from the wrapper and the package module. Native Windows console behavior is not established by the mocked `cls` test.

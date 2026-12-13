@@ -56,11 +56,11 @@ class DemoEntrypointTests(unittest.TestCase):
             self.assertEqual(result.stderr, "")
         self.assertEqual(plain.stdout, dry_run.stdout)
         self.assertEqual(dry_run.stdout, repeat.stdout)
-        self.assertEqual(len(dry_run.stdout.splitlines()), 58)
-        self.assertIn("capacity exceeded: running_weight=3 project_weight=2 capacity=3", dry_run.stdout)
-        self.assertIn("\n 32  INFO   worker-alpha      transition:recovering->stopped", dry_run.stdout)
+        self.assertEqual(len(dry_run.stdout.splitlines()), 90)
+        self.assertIn("Unexpected-exit retry ladder and attempt budget", dry_run.stdout)
+        self.assertRegex(dry_run.stdout, r"scheduled-sync\s+transition:recovering->stopped")
         self.assertIn("SUPERVISOR PUBLIC  |  safe dry-run demonstration", dry_run.stdout)
-        self.assertIn("No processes are spawned and no external state is modified.", dry_run.stdout)
+        self.assertIn("No processes are spawned, no network is used and no external state is modified.", dry_run.stdout)
         self.assertIn("worker-alpha     stopped", dry_run.stdout)
         self.assertIn("worker-beta      stopped", dry_run.stdout)
         self.assertIn("scheduled-sync   stopped", dry_run.stdout)
@@ -122,6 +122,8 @@ class MonitorEntrypointTests(unittest.TestCase):
             self.assertEqual(result.stderr, "")
         self.assertEqual(first.stdout, repeat.stdout)
         self.assertEqual(first.stdout, render_monitor() + "\n")
+        self.assertEqual(len(first.stdout.splitlines()), 26)
+        self.assertEqual({len(line) for line in first.stdout.splitlines()}, {96})
 
     def test_monitor_entrypoint_runs_outside_checkout_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -211,7 +213,7 @@ class ExampleConfigurationTests(unittest.TestCase):
                 for name, project in projects.items()
             },
             {
-                "worker-alpha": (100, 1, 10),
+                "worker-alpha": (100, 1, 600),
                 "worker-beta": (30, 2, 30),
                 "scheduled-sync": (20, 2, 60),
             },
@@ -226,6 +228,18 @@ class ExampleConfigurationTests(unittest.TestCase):
         for name in projects:
             with self.subTest(project=name):
                 self.assertIn(name, monitor_frame)
+
+    def test_generated_capacity_fixture_rejects_third_start(self) -> None:
+        engine = demo_engine()
+        started = [project.name for _ in range(2) if (project := engine.schedule()) is not None]
+        self.assertEqual(started, ["worker-alpha", "worker-beta"])
+        self.assertIsNone(engine.schedule())
+        self.assertEqual(engine.running_weight, 3)
+        self.assertTrue(any(
+            event.project == "scheduled-sync" and event.reason ==
+            "capacity exceeded: running_weight=3 project_weight=2 capacity=3"
+            for event in engine.events
+        ))
 
     def test_installed_demo_entry_point_is_declared(self) -> None:
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
