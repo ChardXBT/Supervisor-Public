@@ -272,6 +272,7 @@ def git_output(root: Path, arguments: list[str]) -> str:
 
 
 def copy_tracked_files(root: Path, destination: Path) -> int:
+    root = root.resolve()
     completed = subprocess.run(
         ["git", "ls-files", "-z"],
         cwd=root,
@@ -286,7 +287,7 @@ def copy_tracked_files(root: Path, destination: Path) -> int:
     for relative_name in relative_names:
         source = root / relative_name
         target = destination / relative_name
-        if not source.is_file():
+        if source.is_symlink() or source.resolve() != source or not source.is_file():
             raise CheckError(f"tracked file is missing or not a regular file: {relative_name}")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)

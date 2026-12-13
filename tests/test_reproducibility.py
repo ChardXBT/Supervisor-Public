@@ -190,5 +190,34 @@ class ControlledEnvironmentTests(unittest.TestCase):
         self.assertNotIn("GH_TOKEN", env)
 
 
+class TrackedCopyTests(unittest.TestCase):
+    def test_copies_regular_tracked_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "source"
+            root.mkdir()
+            destination = Path(tmp) / "output"
+            (root / "regular.txt").write_bytes(b"synthetic")
+            completed = mock.Mock(returncode=0, stdout=b"regular.txt\0")
+            with mock.patch.object(repro.subprocess, "run", return_value=completed):
+                self.assertEqual(repro.copy_tracked_files(root, destination), 1)
+            self.assertEqual((destination / "regular.txt").read_bytes(), b"synthetic")
+
+    def test_accepts_only_regular_tracked_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "source"
+            root.mkdir()
+            destination = Path(tmp) / "output"
+            (root / "regular.txt").write_bytes(b"synthetic")
+            try:
+                (root / "link.txt").symlink_to("regular.txt")
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are not available in this environment")
+            completed = mock.Mock(returncode=0, stdout=b"link.txt\0")
+            with mock.patch.object(repro.subprocess, "run", return_value=completed):
+                with self.assertRaisesRegex(repro.CheckError, "not a regular file"):
+                    repro.copy_tracked_files(root, destination)
+            self.assertFalse(destination.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

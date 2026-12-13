@@ -1,5 +1,23 @@
 # Implicit State Machine Audit — Supervisor Public
 
+## Status (2026-12 update)
+
+Both findings below are resolved in the code. Line references in the
+findings point at the audited revision, not the current files.
+
+- **Run mode**: resolved by the audit itself. `RunMode` is one declared
+  state with `LEGAL_RUN_MODE_TRANSITIONS`; pause causes stack in
+  `Project.paused_by`, and `recover_network()` releases only projects whose
+  last cause was the network.
+- **Attempt budget**: resolved. `fail(repair_required=False)` now spends one
+  attempt, `complete()` and `acknowledge_repair()` refill the budget, and
+  `Project` rejects `attempts` outside `0..max_attempts`. Unexpected exits use
+  a separate, validated retry ladder (`retry_ladder_seconds`) rather than the
+  budget, matching the production split.
+- **New declared state**: `HELD` with `Project.held_by` (fleet ownership,
+  deployment boundary) follows the same pattern as `PAUSED`: a recorded cause
+  set, validated transitions, and no state without a cause.
+
 Scope: all tracked source files (`git ls-files`), excluding tests-as-fixtures and
 docs. The repository is small (~500 lines of package source).
 

@@ -3,42 +3,43 @@
 These rules matter more than generic style. Flag violations at MEDIUM severity or higher.
 Only comment on code changed by this PR — don't review untouched context.
 
-## Money safety (highest priority)
+## Public repository (highest priority)
 
-- Any code path that lists, buys, bids, reprices, or transfers items must be
-  fail-closed: on uncertainty, error, or missing data, it must do nothing.
-- Dry-run / staged-OFF defaults must be preserved. Flag anything that weakens,
-  bypasses, or defaults-around a safety gate.
-- Marketplace mutations go through the bot's queue system. Flag direct writes
-  that skip the queue.
-- Hardcoded prices, limits, or thresholds that used to be config-driven are a
-  regression — flag them.
+- This repository is public. Flag anything that identifies a real person, account,
+  host, project, service, network address, file path, or credential.
+- Example projects, hosts, and members must stay generic (`worker-alpha`,
+  `cloud-hub`, `workstation-a`). Flag real-looking names.
+- Numbers in docs and code are representative. Flag values that read like copied
+  operational configuration rather than illustration.
 
-## Secrets & environment
+## Model contract
 
-- Never suggest logging tokens, cookies, API keys, or session data — including
-  in debug or error paths.
-- Secrets come from env vars / secret stores only. Flag secrets in code,
-  config files, comments, or test fixtures.
-- Do not suggest reading or decrypting git-crypt-protected files.
+- The package must stay deterministic and side-effect free: no subprocesses,
+  sockets, file writes, environment reads, or wall-clock dependence in
+  `src/supervisor_public/`. Time is always passed in.
+- Every project state change goes through the validated transition table. Flag
+  direct assignments to `Project.state` outside the engine's transition helper.
+- A state that needs a reason (PAUSED, HELD) must carry a recorded cause. Flag
+  code that enters such a state without one or clears a cause it did not own.
+- Fail closed: unknown, malformed, or missing input must refuse, hold, or return
+  `unknown`, never succeed by default.
+- Uncertain outcomes must never be replayed. Flag retry paths after a dispatch
+  boundary.
+
+## Documentation
+
+- Diagrams are mermaid only. Flag ASCII box diagrams and ```text diagram blocks.
+- Docs describe what the production system does generically and never claim this
+  repository is the production system.
+- Avoid the wording banned by `tests/test_public_copy.py`.
 
 ## Reliability
 
-- Notification/Discord/alerting failures must never crash the main loop —
-  they get logged and swallowed, not raised.
-- Long-running bots need explicit rate-limit handling and idempotent retries;
-  flag retry loops without backoff or without a max-attempts cap.
-- Flag unbounded growth: files, logs, queues, or in-memory state that grows
-  without rotation or eviction.
-
-## Repo-specific
-
-- If this repository is one half of a mirrored pair (e.g., a Primary/Secondary
-  twin), flag changes whose behavior would also need to be applied to the twin.
-- Windows-first environment: flag unix-only assumptions (paths, signals,
-  process APIs) that would break on Windows.
+- Flag unbounded growth: lists, maps, or histories without a bound or eviction.
+- Flag retry loops without a cap or backoff.
 
 ## Style
 
 - Match the file's existing conventions over external style rules.
+- Standard library only in the package; tooling scripts may use optional extras.
 - Suggest only committable, minimal fixes — no drive-by refactors.
