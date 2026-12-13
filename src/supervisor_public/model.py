@@ -134,6 +134,7 @@ class Project:
             raise ValueError(f"priority must be positive, got {self.priority}")
         if self.weight <= 0:
             raise ValueError(f"weight must be positive, got {self.weight}")
+        self.state = ProjectState(self.state)
         self.paused_by = {PauseCause(cause) for cause in self.paused_by}
         if self.state is ProjectState.PAUSED and not self.paused_by:
             raise ValueError("PAUSED requires at least one recorded pause cause")
