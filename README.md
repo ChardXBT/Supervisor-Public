@@ -446,6 +446,8 @@ The Supervisor first determines what state the system is actually in, verifies o
 
 ## Running the demo
 
+Use `python3` instead of `python` where the latter is unavailable. Use the monitor's `--once` form in automation; the bare command refreshes interactively. See [the public example reference checklist](docs/example-reference.md) for offline verification, sample configuration, platform caveats, and the compatibility shims.
+
 ```bash
 python demo.py                          # Run the demonstration scenario
 supervisor-demo                         # Or with the installed entry point
@@ -495,6 +497,7 @@ src/supervisor_public/
   monitor.py        Terminal monitor display
 
 tests/
+  test_examples.py     Published example entry-point checks
   test_engine.py       Engine transitions, run modes, budget, ladder, liveness, holds
   test_subsystems.py   Fleet, deployment, paging, host gate, remote commands
   test_monitor.py      Monitor safety invariants
@@ -506,6 +509,7 @@ scripts/
 
 docs/
   architecture.md   Detailed architecture documentation
+  example-reference.md  Offline example verification checklist
 ```
 
 ## Public vs private
