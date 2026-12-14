@@ -65,7 +65,7 @@ For a local reference run, verify all of the following:
 - On POSIX platforms the refreshing monitor writes terminal control sequences directly and does not require the external `clear` command or a `TERM` setting. On Windows it uses `cls` for the interactive refresh.
 - `scripts/capture_monitor.ps1` is a Windows PowerShell capture utility for the interactive monitor image. It is not required by `--once` and is not expected to run on Linux. The checked-in PNG is generated capture output rather than authoritative reference output; regenerate it on Windows before relying on it visually.
 - Terminal rendering of the continuous loop is inherently terminal-dependent. The single-frame `--once` output is the stable reference used by automated checks.
-- Package installation and build-backend availability are environment-dependent. Release-bundle reproducibility, dependency metadata comparison, clean-directory builds, and checksum comparison are a separate release-bundle verification boundary and are intentionally outside this example checklist.
+- Package installation and build-backend availability are environment-dependent. The separate release-bundle verification boundary is implemented by `scripts/check_reproducibility.py`; reproducibility, dependency metadata comparison, clean-directory builds, checksum comparison, and other artifact guarantees are intentionally outside this example checklist.
 
 ## Consolidation record
 
@@ -81,10 +81,10 @@ The compatibility-preserving consolidation is:
 
 Before consolidation, `python monitor.py --help` entered the endless refresh loop, extra arguments were silently ignored, `python -m supervisor_public.monitor --once` produced no output, and POSIX refresh depended on the external `clear` command plus `TERM`. Afterwards, help and argument errors are handled by `argparse`, the module form renders the same frame as the compatibility shim, and POSIX refresh uses terminal control sequences without spawning a shell.
 
-The main branch already exercises unclean shutdown: it starts the synthetic `scheduled-sync` project, places it into recovery, and records `process absent; cleared for relaunch`. This change preserves the current demo logic and verifies that behavior rather than replacing it with the older draft scenario.
+The current demo exercises unclean shutdown: it starts the synthetic `scheduled-sync` project, places it into recovery, and records `process absent; cleared for relaunch`. This change preserves that demo logic and verifies the behavior rather than replacing it with the older draft scenario.
 
 ## Before/after evidence
 
-On Linux with Python 3.13.5, the current baseline (`94c977f3776cae0efbe99bdf7ce341b1c1d7feb7`) and the consolidated example both produced the same 90-line demo and 26-line monitor frame. The demo stdout SHA-256 was `5fc562afb0a1f67371fd391b3415381413084088138a58afcd7c027601bc5850`; the monitor stdout SHA-256 was `32e9bcf1641a682ff39e5538a57d15502aadcc600d91529a7ebeeeaa58f4fe2f`. These are local LF-output fingerprints, not cross-platform guarantees.
+On Linux with Python 3.12.16, the baseline at `717660aab64dec253bb3a0baab07caa490f65cae` and the consolidated example both produced the same 90-line demo and 26-line monitor frame. The demo stdout SHA-256 was `5fc562afb0a1f67371fd391b3415381413084088138a58afcd7c027601bc5850`; the monitor stdout SHA-256 was `32e9bcf1641a682ff39e5538a57d15502aadcc600d91529a7ebeeeaa58f4fe2f`. These are local LF-output fingerprints, not cross-platform guarantees.
 
 Unlike the baseline wrapper, the consolidated monitor exits immediately for `--help`, reports unknown options with exit 2, and gives the same single frame from the wrapper and the package module. Native Windows console behavior is not established by the mocked `cls` test.
